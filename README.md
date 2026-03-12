@@ -1,49 +1,29 @@
-# Top Scorers
+# NinetyOne Graduate Assessment – Top Scorers
 
-A small Python application that reads a CSV file of test scores, identifies the top scorer(s), persists every record to a SQLite database, and exposes the data through a RESTful API.
+This is my solution to the NinetyOne graduate assessment. The task was to read a CSV file of test scores and print out the top scorer(s). I extended it with a SQLite database and a REST API as required.
 
----
 
-## Project Structure
+## What it does
 
-```
-top-scorers/
-├── app/
-│   ├── __init__.py
-│   ├── api.py          # FastAPI REST endpoints
-│   ├── csv_parser.py   # Custom CSV parser (no stdlib csv module)
-│   ├── database.py     # SQLite persistence layer
-│   └── scorer.py       # Core top-scorers business logic
-├── tests/
-│   └── test_all.py     # pytest unit tests
-├── main.py             # CLI entry point
-├── TestData.csv        # Sample data
-├── requirements.txt
-└── README.md
-```
+- Reads a CSV file and finds the person (or people) with the highest score
+- If there's a tie, it prints all the top scorers in alphabetical order
+- Saves every record from the CSV into a SQLite database
+- Exposes a REST API to add new scores and query the results
 
----
 
-## Requirements
+## How to run it
 
-- Python 3.10+
-
-Install dependencies:
-
+**Install dependencies first:**
 ```bash
 pip install -r requirements.txt
 ```
 
----
-
-## Running the CLI
-
+**Run the CLI:**
 ```bash
 python main.py TestData.csv
 ```
 
-Expected output for the provided `TestData.csv`:
-
+Output:
 ```
 George Of The Jungle
 Sipho Lolo
@@ -51,125 +31,77 @@ Sipho Lolo
 Score: 78
 ```
 
-The program also writes every record to `scores.db` (created automatically).
-
----
-
-## Running the API
-
-```bash
-uvicorn app.api:app --reload
-```
-
-The API will be available at `http://127.0.0.1:8000`.  
-Interactive docs (Swagger UI) are at `http://127.0.0.1:8000/docs`.
-
-### Authentication
-
-All endpoints require the header `X-API-Key: changeme-supersecret-key`.
-
-> In production this value should be loaded from an environment variable or secrets manager — never committed to source control.
-
-### Endpoints
-
-#### `POST /scores`
-Add a new score.
-
-```bash
-curl -X POST http://localhost:8000/scores \
-  -H "X-API-Key: changeme-supersecret-key" \
-  -H "Content-Type: application/json" \
-  -d '{"first_name": "Alice", "second_name": "Smith", "score": 95}'
-```
-
-#### `GET /scores/top`
-Retrieve the top scorer(s).
-
-```bash
-curl http://localhost:8000/scores/top \
-  -H "X-API-Key: changeme-supersecret-key"
-```
-
-#### `GET /scores/{first_name}/{second_name}`
-Retrieve a specific person's score.
-
-```bash
-curl http://localhost:8000/scores/Sipho/Lolo \
-  -H "X-API-Key: changeme-supersecret-key"
-```
-
----
-
-## Running Tests
-
+**Run the tests:**
 ```bash
 pytest tests/ -v
 ```
 
-All 16 tests should pass.
+**Start the API:**
+```bash
+uvicorn app.api:app --reload
+```
 
 ---
 
-## Design Choices & Assumptions
+## Project layout
 
-### Custom CSV Parser
-The brief explicitly forbids standard CSV-parsing libraries. The custom parser in `csv_parser.py` handles:
-- Quoted fields (e.g. `"Of The Jungle"`)
-- Commas embedded inside quoted fields
-- Escaped double-quotes (`""` → `"`)
-- Both Windows (`\r\n`) and Unix (`\n`) line endings
-
-### Project Architecture
-The code is split into four focused modules so each concern can be tested and evolved independently:
-
-| Module | Responsibility |
-|--------|---------------|
-| `csv_parser.py` | Raw string → list of dicts |
-| `scorer.py` | Business logic: find top score, format output |
-| `database.py` | All SQLite I/O |
-| `api.py` | HTTP interface |
-
-`main.py` is a thin orchestrator that wires them together for the CLI.
-
-### Database
-SQLite was chosen for simplicity — zero-config, file-based, and ships with Python. The schema mirrors the CSV columns:
-
-```sql
-CREATE TABLE scores (
-    id          INTEGER PRIMARY KEY AUTOINCREMENT,
-    first_name  TEXT    NOT NULL,
-    second_name TEXT    NOT NULL,
-    score       INTEGER NOT NULL
-);
+```
+├── app/
+│   ├── api.py          # REST API (FastAPI)
+│   ├── csv_parser.py   # Custom CSV parser
+│   ├── database.py     # SQLite logic
+│   └── scorer.py       # Finding the top scorers
+├── tests/
+│   └── test_all.py     # 16 unit tests
+├── main.py             # CLI entry point
+└── TestData.csv
 ```
 
-For a production system this would be replaced with PostgreSQL or another server-grade RDBMS.
+---
 
-### API Security
-The current implementation uses a static API key passed in the `X-API-Key` header. This is a reasonable starting point for internal tools.
+## API endpoints
 
-For a production deployment the following steps would be taken:
+All endpoints require the header `X-API-Key: changeme-supersecret-key`.
 
-1. **Environment variable** — move the key out of source code into an env var (`API_KEY`) loaded at startup.
-2. **HTTPS only** — enforce TLS at the load-balancer/reverse-proxy layer so the key is never sent in plain text.
-3. **OAuth2 / JWT** — replace the static key with short-lived JWTs issued by an identity provider (e.g. Auth0, Azure AD, AWS Cognito). Each token carries scopes so read-only clients cannot call the `POST` endpoint.
-4. **Rate limiting** — apply per-client rate limits at the API gateway layer to prevent brute-force key enumeration.
-5. **Audit logging** — log every authenticated request with the caller identity and timestamp for later review.
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| POST | `/scores` | Add a new score |
+| GET | `/scores/top` | Get the top scorer(s) |
+| GET | `/scores/{first}/{second}` | Get a specific person's score |
 
-### Cloud Hosting (If Required)
+Interactive docs available at `http://localhost:8000/docs` when the server is running.
 
-| Component | AWS choice | Rationale |
-|-----------|-----------|-----------|
-| API | AWS Lambda + API Gateway (or ECS Fargate) | Serverless for low traffic; Fargate for sustained load. Both integrate with ALB for TLS termination. |
-| Database | Amazon RDS (PostgreSQL) | Managed, highly available, automatic backups, easy to scale vertically. |
-| Secrets | AWS Secrets Manager | Stores the API key / DB credentials; rotates them automatically. |
-| UI | React SPA hosted on S3 + CloudFront | Static assets are cheap and fast globally. CloudFront handles HTTPS. |
-| Auth | Amazon Cognito | Managed user pool; issues JWT tokens; integrates with API Gateway authorisers. |
-| CI/CD | GitHub Actions → ECR → ECS | Push to `main` triggers build, image push, and rolling deployment. |
 
-This stack keeps operational overhead low while remaining easy to evolve — e.g. swapping Lambda for ECS when the service needs persistent connections, or adding an ElastiCache layer if read-heavy query patterns emerge.
+## Design decisions
 
-### Assumptions
-- `Score` values are integers in the range 0–100.
-- The CSV always has the three columns `First Name`, `Second Name`, `Score` as its first row.
-- Running `main.py` multiple times appends rather than upserts — a deliberate choice to keep the loader idempotent-free and simple; a production ingestion pipeline would add a unique constraint or upsert logic.
+**Custom CSV parser** – the brief said not to use standard CSV libraries, so I wrote my own in `csv_parser.py`. It handles quoted fields, commas inside quotes, and both Windows and Unix line endings.
+
+**Module structure** – I kept the CSV parsing, scoring logic, database, and API in separate files. The main reason was testability — I wanted to be able to test the scoring logic without needing a database or a running server.
+
+**SQLite** – simple, no setup needed, and ships with Python. For a production system I'd swap it out for PostgreSQL or similar.
+
+**FastAPI** – I chose it because it's lightweight, generates the Swagger docs automatically, and handles request validation through Pydantic models.
+
+
+## API security
+
+Right now the API uses a static key in the `X-API-Key` header. That's fine for local development but not for production. If this were going live I'd:
+
+- Move the key into an environment variable so it's never in the code
+- Switch to short-lived JWT tokens issued by an identity provider like AWS Cognito or Auth0
+- Enforce HTTPS at the load balancer so the key is never sent in plain text
+- Add rate limiting to prevent brute-force attempts
+
+
+## If this had to go to the cloud
+
+I'd use AWS for this:
+
+- **API** – AWS Lambda + API Gateway for the endpoints (or ECS Fargate if traffic is consistent enough to justify it)
+- **Database** – Amazon RDS (PostgreSQL) for a managed, backed-up database
+- **Frontend** – React app hosted on S3 with CloudFront in front for HTTPS and caching
+- **Auth** – Amazon Cognito for user management and JWT issuance
+- **Secrets** – AWS Secrets Manager to store the DB credentials and API keys
+- **CI/CD** – GitHub Actions to run tests and deploy on every push to main
+
+The main reason for this stack is that it keeps operational overhead low while still being easy to scale. Lambda in particular makes sense here because the API is stateless and traffic is likely to be bursty rather than constant.
